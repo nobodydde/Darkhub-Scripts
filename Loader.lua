@@ -1049,7 +1049,10 @@ function Lib.addButton(tab, name, desc, kind, cb, o)
 		local function build()
 			pop = new("Frame", {Parent=popLayer, Visible=false, Size=UDim2.fromOffset(POP_W, POP_H), BackgroundColor3=C.side, ZIndex=22},
 				corner(12), stroke(), pad(12,12), new("UIScale", {}))
-			dotC = new("Frame", {Parent=pop, Position=UDim2.fromOffset(0,2), Size=UDim2.fromOffset(16,16), BackgroundColor3=api.value, ZIndex=23}, corner(8),
+			if touch then -- swallow taps on empty parts of the picker so they don't reach the "tap outside to close" layer
+				new("TextButton", {Parent=pop, Position=UDim2.fromOffset(-12,-12), Size=UDim2.new(1,24,1,24), BackgroundTransparency=1, Text="", AutoButtonColor=false, ZIndex=22})
+			end
+			dotC = new("Frame", {Parent=pop,Position=UDim2.fromOffset(0,2), Size=UDim2.fromOffset(16,16), BackgroundColor3=api.value, ZIndex=23}, corner(8),
 				new("UIStroke", {Color=Color3.new(1,1,1), Transparency=.75}))
 			text("Color selection", 13, C.text, W.Bold, {Parent=pop, Position=UDim2.fromOffset(26,0), Size=UDim2.new(1,-26,0,20), ZIndex=23})
 			svBox = new("TextButton", {Parent=pop, Position=UDim2.fromOffset(0,30), Size=UDim2.new(1,-(HUE_W+12),0,SV_H), Text="", AutoButtonColor=false, ZIndex=23}, corner(6))
