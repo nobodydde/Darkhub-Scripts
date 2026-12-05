@@ -1,4 +1,4 @@
--- Darkhub UI Library  v2
+-- Darkhub UI Library  v2.12
 -- Load with:  local UI = loadstring(game:HttpGet("<raw github url>/Library.lua"))()
 --
 -- Optional settings. Set any of these BEFORE the loadstring line:
@@ -94,7 +94,7 @@ do
 	elseif th ~= nil then warn("[Darkhub] No theme called '"..tostring(th).."' - using Darkhub Blue") end
 end
 
-local Lib = {accent = startAccent, version = "2.0"}
+local Lib = {accent = startAccent, version = "2.12"}
 local C = {
 	bg    = Color3.fromRGB(12,15,22),   -- window
 	side  = Color3.fromRGB(9,11,17),    -- sidebar
@@ -653,13 +653,17 @@ function Lib.addButton(tab, name, desc, kind, cb, o)
 	table.insert(sec.rows, row)
 	fixLines(sec)
 	local stacked = kind == "slider" or kind == "dropdown" or kind == "input" or kind == "textbox" or kind == "dropbox"
-	local h = (desc and 52 or (stacked and 38 or 44)) + TOUCH_PAD
+	local h = (stacked and 38 or 44) + TOUCH_PAD
 	local head = new("TextButton", {Parent=row, LayoutOrder=1, Text="", AutoButtonColor=false, BackgroundTransparency=1, Size=UDim2.new(1,0,0,h)})
-	local title = text(name, 13, C.text, W.Medium, {Parent=head, Position=UDim2.new(0,0,0, desc and 9 + TOUCH_PAD/2 or 0), Size=UDim2.new(1,-120,0, desc and 17 or h), TextTruncate=Enum.TextTruncate.AtEnd})
-	if desc then text(desc, 11, C.dim, W.Medium, {Parent=head, Position=UDim2.fromOffset(0, 28 + TOUCH_PAD/2), Size=UDim2.new(1,-120,0,14), TextTruncate=Enum.TextTruncate.AtEnd}) end
+	local title = text(name, 13, C.text, W.Medium, {Parent=head, Position=UDim2.new(0,0,0,0), Size=UDim2.new(1,-120,1,0), TextTruncate=Enum.TextTruncate.AtEnd})
+	-- description: its own wrapping label under the control row, so long text is never cut off with "..."
+	if desc and kind ~= "click" and kind ~= "button" then
+		local dl = text(desc, touch and 12 or 11, C.dim, W.Medium, {Parent=row, LayoutOrder=2, Size=UDim2.new(1,0,0,0), AutomaticSize=AY, TextWrapped=true, TextYAlignment=Enum.TextYAlignment.Top})
+		new("UIPadding", {Parent=dl, PaddingLeft=UDim.new(0,0), PaddingRight=UDim.new(0,12), PaddingBottom=UDim.new(0,(touch and 12 or 10))})
+	end
 	local extra
 	local function getExtra()
-		extra = extra or new("Frame", {Parent=row, LayoutOrder=2, BackgroundTransparency=1, Size=UDim2.new(1,0,0,0), AutomaticSize=AY}, list(6), pad(0,0,12))
+		extra = extra or new("Frame", {Parent=row, LayoutOrder=3, BackgroundTransparency=1, Size=UDim2.new(1,0,0,0), AutomaticSize=AY}, list(6), pad(0,0,12))
 		return extra
 	end
 	local function right(class, w, ht, p, rad)
@@ -686,7 +690,7 @@ function Lib.addButton(tab, name, desc, kind, cb, o)
 	local ITEM_H = 32 + (touch and 6 or 0)
 	local function menuItem(parent, label, order)
 		local it = new("TextButton", {Parent=parent, LayoutOrder=order or 0, Text="", AutoButtonColor=false, Size=UDim2.new(1,0,0,ITEM_H), BackgroundColor3=C.hover, BackgroundTransparency=1}, corner(6), new("UIScale", {}))
-		text(label, 12, C.sub, W.Medium, {Name="Label", Parent=it, Position=UDim2.fromOffset(12,0), Size=UDim2.new(1,-36,1,0), TextTruncate=Enum.TextTruncate.AtEnd})
+		text(label, touch and 14 or 12, C.sub, W.Medium, {Name="Label", Parent=it, Position=UDim2.fromOffset(12,0), Size=UDim2.new(1,-36,1,0), TextTruncate=Enum.TextTruncate.AtEnd})
 		accent(new("Frame", {Name="Bar", Parent=it, AnchorPoint=Vector2.new(0,.5), Position=UDim2.new(0,3,.5,0), Size=UDim2.fromOffset(2,14), BackgroundTransparency=1, BorderSizePixel=0}, corner(1)), "BackgroundColor3")
 		local chk = new("Frame", {Name="Check", Parent=it, AnchorPoint=Vector2.new(1,.5), Position=UDim2.new(1,-10,.5,0), Size=UDim2.fromOffset(12,12), BackgroundTransparency=1})
 		chk:SetAttribute("on", false)
@@ -794,12 +798,16 @@ function Lib.addButton(tab, name, desc, kind, cb, o)
 		local arrow = chevron(b)
 		local menu = menuFrame(2)
 		local items = {}
+		-- scrolls after 6 options so long lists stay inside the window on small screens
+		local ms = new("ScrollingFrame", {Parent=menu, Size=UDim2.new(1,0,0, math.min(#opts, 6) * ITEM_H + math.max(math.min(#opts, 6) - 1, 0) * 2),
+			BackgroundTransparency=1, BorderSizePixel=0, ScrollBarThickness=2, ScrollBarImageColor3=C.line:Lerp(C.sub,.25),
+			CanvasSize=UDim2.new(), AutomaticCanvasSize=AY}, list(2))
 		local function mark()
 			pcall(function() for opt, it in items do markItem(it, opt == api.value) end end)
 		end
 		function api.Set(v) api.value = v lbl.Text = tostring(v) mark() fire(v) end
 		for i, opt in opts do
-			local it = menuItem(menu, tostring(opt), i)
+			local it = menuItem(ms, tostring(opt), i)
 			items[opt] = it
 			it.MouseButton1Click:Connect(function() api.Set(opt) end)
 		end
@@ -1197,7 +1205,7 @@ local function layout()
 	local small = touch or vp.X < 1000 or vp.Y < 620
 	local s, w, h = nil, BASE.X, BASE.Y
 	if small then
-		s = math.clamp(math.min(vp.X/760, vp.Y/470), .74, 1)   -- never shrink text below 74%
+		s = math.clamp(math.min(vp.X/760, vp.Y/470), .86, 1)   -- never shrink text below 86%
 		w, h = math.min(BASE.X, (vp.X-20)/s), math.min(BASE.Y, (vp.Y-20)/s)
 		fit = function() return s end
 	else
