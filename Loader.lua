@@ -797,25 +797,51 @@ function Lib.addButton(tab, name, desc, kind, cb, o)
 		local lbl = text(tostring(api.value or "Select"), 12, C.text, W.Medium, {Parent=b, Position=UDim2.fromOffset(12,0), Size=UDim2.new(1,-40,1,0), TextTruncate=Enum.TextTruncate.AtEnd})
 		local arrow = chevron(b)
 		local menu = menuFrame(2)
-		local items = {}
+		local items, rows = {}, {}
+		-- search box: shows for more than 6 options, or force it with search = true / false
+		local searchable = o.search == true or (o.search ~= false and #opts > 6)
+		local sb = new("TextBox", {Parent=menu, LayoutOrder=1, Visible=searchable, Size=UDim2.new(1,0,0,30 + (touch and 8 or 0)), BackgroundColor3=C.card, Text="",
+			PlaceholderText="Search...", PlaceholderColor3=C.dim, TextColor3=C.text, TextSize=touch and 14 or 12, FontFace=Font.new(FAM, W.Medium),
+			TextXAlignment=Enum.TextXAlignment.Left, ClearTextOnFocus=false}, corner(6), stroke(), pad(10))
 		-- scrolls after 6 options so long lists stay inside the window on small screens
-		local ms = new("ScrollingFrame", {Parent=menu, Size=UDim2.new(1,0,0, math.min(#opts, 6) * ITEM_H + math.max(math.min(#opts, 6) - 1, 0) * 2),
-			BackgroundTransparency=1, BorderSizePixel=0, ScrollBarThickness=2, ScrollBarImageColor3=C.line:Lerp(C.sub,.25),
-			CanvasSize=UDim2.new(), AutomaticCanvasSize=AY}, list(2))
+		local ms = new("ScrollingFrame", {Parent=menu, LayoutOrder=2, Size=UDim2.new(1,0,0,0), BackgroundTransparency=1, BorderSizePixel=0,
+			ScrollBarThickness=2, ScrollBarImageColor3=C.line:Lerp(C.sub,.25), CanvasSize=UDim2.new(), AutomaticCanvasSize=AY}, list(2))
+		local empty = text("No matches", 12, C.dim, W.Medium, {Parent=menu, LayoutOrder=3, Size=UDim2.new(1,0,0,28), TextXAlignment=Enum.TextXAlignment.Center, Visible=false})
+		sb.Focused:Connect(function() tw(sb.S, {Color=Lib.accent}, .2) end)
+		sb.FocusLost:Connect(function() tw(sb.S, {Color=C.line}, .2) end)
+		local function filter()
+			local q = string.lower(sb.Text)
+			local n = 0
+			for _, r in rows do
+				r.btn.Visible = q == "" or string.find(r.name, q, 1, true) ~= nil
+				if r.btn.Visible then n += 1 end
+			end
+			local shownN = math.min(n, 6)
+			ms.Size = UDim2.new(1,0,0, shownN * ITEM_H + math.max(shownN - 1, 0) * 2)
+			ms.CanvasPosition = Vector2.zero
+			empty.Visible = n == 0
+		end
 		local function mark()
 			pcall(function() for opt, it in items do markItem(it, opt == api.value) end end)
 		end
 		function api.Set(v) api.value = v lbl.Text = tostring(v) mark() fire(v) end
+		local function setOpen(v)
+			menu.Visible = v
+			tw(arrow, {Rotation = v and 180 or 0}, .3, Enum.EasingStyle.Back)
+			tw(b.S, {Color = v and Lib.accent or C.line}, .2)
+		end
 		for i, opt in opts do
 			local it = menuItem(ms, tostring(opt), i)
 			items[opt] = it
-			it.MouseButton1Click:Connect(function() api.Set(opt) end)
+			table.insert(rows, {btn=it, name=string.lower(tostring(opt))})
+			it.MouseButton1Click:Connect(function() setOpen(false) api.Set(opt) end) -- picking closes the list, like a single-choice dropbox
 		end
+		sb:GetPropertyChangedSignal("Text"):Connect(filter)
+		filter()
 		local function flip()
-			menu.Visible = not menu.Visible
-			tw(arrow, {Rotation = menu.Visible and 180 or 0}, .3, Enum.EasingStyle.Back)
-			tw(b.S, {Color = menu.Visible and Lib.accent or C.line}, .2)
+			setOpen(not menu.Visible)
 			if menu.Visible then
+				sb.Text = ""
 				mark()
 				for i, opt in opts do
 					local it = items[opt]
@@ -989,8 +1015,11 @@ function Lib.addButton(tab, name, desc, kind, cb, o)
 		local sc = new("UIScale", {Parent=sw})
 		new("UIGradient", {Parent=sw, Rotation=90, Color=ColorSequence.new(Color3.new(1,1,1), Color3.fromRGB(215,215,215))})
 		local H, S, V = api.value:ToHSV()
-		local POP_W, SV_H = 236, touch and 160 or 148
-		local POP_H = 12 + 20 + 10 + SV_H + 10 + 18 + 12
+		-- touch screens get a wider picker, a fatter hue bar and a taller hex box
+		local POP_W, SV_MAX = touch and 290 or 236, touch and 170 or 148
+		local HUE_W, HEX_H = touch and 26 or 14, touch and 32 or 18
+		local POP_EXTRA = 12 + 20 + 10 + 10 + HEX_H + 12 -- everything except the color square
+		local SV_H, POP_H = SV_MAX, SV_MAX + POP_EXTRA
 		local pop, svBox, svKnob, hueBar, hueKnob, dotC, hexBox
 		local function refresh()
 			local c = Color3.fromHSV(H, S, V)
@@ -1023,7 +1052,7 @@ function Lib.addButton(tab, name, desc, kind, cb, o)
 			dotC = new("Frame", {Parent=pop, Position=UDim2.fromOffset(0,2), Size=UDim2.fromOffset(16,16), BackgroundColor3=api.value, ZIndex=23}, corner(8),
 				new("UIStroke", {Color=Color3.new(1,1,1), Transparency=.75}))
 			text("Color selection", 13, C.text, W.Bold, {Parent=pop, Position=UDim2.fromOffset(26,0), Size=UDim2.new(1,-26,0,20), ZIndex=23})
-			svBox = new("TextButton", {Parent=pop, Position=UDim2.fromOffset(0,30), Size=UDim2.new(1,-26,0,SV_H), Text="", AutoButtonColor=false, ZIndex=23}, corner(6))
+			svBox = new("TextButton", {Parent=pop, Position=UDim2.fromOffset(0,30), Size=UDim2.new(1,-(HUE_W+12),0,SV_H), Text="", AutoButtonColor=false, ZIndex=23}, corner(6))
 			new("Frame", {Parent=svBox, Size=UDim2.fromScale(1,1), BackgroundColor3=Color3.new(1,1,1), ZIndex=23}, corner(6),
 				new("UIGradient", {Transparency=NumberSequence.new(0,1)}))
 			new("Frame", {Parent=svBox, Size=UDim2.fromScale(1,1), BackgroundColor3=Color3.new(), ZIndex=24}, corner(6),
@@ -1032,12 +1061,13 @@ function Lib.addButton(tab, name, desc, kind, cb, o)
 				new("UIStroke", {Color=Color3.new(1,1,1), Thickness=2}))
 			local rainbow = {}
 			for i = 0, 6 do table.insert(rainbow, ColorSequenceKeypoint.new(i/6, Color3.fromHSV((i/6) % 1, 1, 1))) end
-			hueBar = new("TextButton", {Parent=pop, AnchorPoint=Vector2.new(1,0), Position=UDim2.new(1,0,0,30), Size=UDim2.fromOffset(14, SV_H), Text="",
+			hueBar = new("TextButton", {Parent=pop, AnchorPoint=Vector2.new(1,0), Position=UDim2.new(1,0,0,30), Size=UDim2.fromOffset(HUE_W, SV_H), Text="",
 				AutoButtonColor=false, BackgroundColor3=Color3.new(1,1,1), ZIndex=23}, corner(7), new("UIGradient", {Rotation=90, Color=ColorSequence.new(rainbow)}))
 			hueKnob = new("Frame", {Parent=hueBar, AnchorPoint=Vector2.new(.5,.5), Size=UDim2.new(1,6,0,6), BackgroundColor3=Color3.new(1,1,1), ZIndex=25}, corner(3),
 				new("UIStroke", {Color=Color3.fromRGB(40,40,50), Transparency=.3}))
-			hexBox = new("TextBox", {Parent=pop, AnchorPoint=Vector2.new(0,1), Position=UDim2.new(0,0,1,0), Size=UDim2.new(1,0,0,18), BackgroundTransparency=1, Text="",
-				TextColor3=C.sub, TextSize=12, FontFace=Font.new(FAM, W.Medium), TextXAlignment=Enum.TextXAlignment.Left, ClearTextOnFocus=false, ZIndex=23})
+			hexBox = new("TextBox", {Parent=pop, AnchorPoint=Vector2.new(0,1), Position=UDim2.new(0,0,1,0), Size=UDim2.new(1,0,0,HEX_H), BackgroundColor3=C.elem, BackgroundTransparency=touch and 0 or 1, Text="",
+				TextColor3=C.sub, TextSize=touch and 15 or 12, FontFace=Font.new(FAM, W.Medium), TextXAlignment=Enum.TextXAlignment.Left, ClearTextOnFocus=false, ZIndex=23}, corner(6))
+			if touch then pad(10).Parent = hexBox end
 			hexBox.FocusLost:Connect(function()
 				local hx = hexBox.Text:gsub("[#%s]", "")
 				if #hx == 6 and hx:match("^%x+$") then api.Set(Color3.fromHex(hx)) else refresh() end
@@ -1066,6 +1096,12 @@ function Lib.addButton(tab, name, desc, kind, cb, o)
 			local rel = (sw.AbsolutePosition - main.AbsolutePosition) / k
 			local size = sw.AbsoluteSize / k
 			local mainSize = main.AbsoluteSize / k
+			-- shrink the color square on short screens (re-checked every open, so rotating the phone works)
+			SV_H = math.clamp(mainSize.Y - 16 - POP_EXTRA, 80, SV_MAX)
+			POP_H = SV_H + POP_EXTRA
+			pop.Size = UDim2.fromOffset(POP_W, POP_H)
+			svBox.Size = UDim2.new(1,-(HUE_W+12),0,SV_H)
+			hueBar.Size = UDim2.fromOffset(HUE_W, SV_H)
 			local x = math.clamp(rel.X + size.X - POP_W, 8, math.max(8, mainSize.X - POP_W - 8))
 			local y = rel.Y + size.Y + 8
 			if y + POP_H > mainSize.Y - 8 then y = math.max(8, rel.Y - POP_H - 8) end
@@ -1322,7 +1358,8 @@ fabState()
    "Toggle"     true / false           {default = true}
    "Slider"     number                 {min = 0, max = 100, default = 50, step = 1, suffix = "%"}
    "Input"      text, pressedEnter     {placeholder = "...", default = "..."}
-   "Dropdown"   chosen option          {options = {"A","B","C"}, default = "A"}
+   "Dropdown"   chosen option          {options = {"A","B","C"}, default = "A", search = true/false}
+                                        (search box appears by itself past 6 options)
    "Dropbox"    chosen value           {options = {...} | function() return {...} end | "players",
                 (or a table if multi)   multi = true, search = true, placeholder = "...",
                                         format = function(v) return "label" end, includeSelf = false}
